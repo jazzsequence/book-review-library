@@ -166,9 +166,9 @@ Workaround: If you must have books sorted by author *last name*, you can add the
 ## Changelog
 
 ### 1.4.26
+* Fixed the book details (genre, author, reading level, stock) showing up as plain text inside the excerpt on archive pages such as genre listings, when a review has no manual excerpt. Also closed an unclosed `<span>` after the reading level.
 * Security: the award image field is now saved and displayed as a URL (`esc_url_raw()` on save, `esc_url()` on output), so it can no longer carry extra HTML attributes. The ISBN and in-stock fields are sanitized for what they are, and the ISBN field and award image alt text are escaped on output.
 * Security: the Librarian and Book Reviewer roles no longer get `unfiltered_html` or `unfiltered_upload`, and Librarians no longer get `manage_options`. Existing sites are updated automatically after the plugin updates. Librarians can still save the Book Review Library options through the `manage_book_review_options` capability.
-* Fixed the book details (genre, author, reading level, stock) showing up as plain text inside the excerpt on archive pages such as genre listings, when a review has no manual excerpt. Also closed an unclosed `<span>` after the reading level.
 * Thanks to Kaito Takemura (toritake000) for reporting these issues.
 
 ### 1.4.25
