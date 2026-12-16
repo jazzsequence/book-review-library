@@ -125,6 +125,14 @@ function book_review_taxonomy_check() {
 function filter_book_review_single( $content ) {
 	global $post, $is_book_review_shortcode;
 
+	// When a post has no manual excerpt, wp_trim_excerpt() runs the_content
+	// filters and then strips all tags. Adding the meta here would turn it
+	// into plain text inside the excerpt, so leave it to
+	// filter_book_review_excerpt() instead.
+	if ( doing_filter( 'get_the_excerpt' ) ) {
+		return $content;
+	}
+
 	$awards = null;
 	$meta = null;
 	$postmeta = null;
@@ -166,7 +174,7 @@ function filter_book_review_single( $content ) {
 	if ( $options['reading-level'] && has_term( '', 'reading-level' ) ) {
 		$meta .= '<span class="reading-level">';
 		$meta .= sprintf( __( 'Reading Level: %s', 'book-review-library' ), get_reading_level() );
-		$meta .= '<span><br />';
+		$meta .= '</span><br />';
 	}
 	if ( ! empty( $options['stock'] ) ) {
 		if ( get_post_meta( $post->ID, 'book_in_stock', true ) ) {
@@ -247,7 +255,7 @@ function filter_book_review_excerpt( $content ) {
 	if ( $options['reading-level'] && has_term( '', 'reading-level' ) ) {
 		$meta .= '<span class="reading-level">';
 		$meta .= sprintf( __( 'Reading Level: %s', 'book-review-library' ), get_reading_level() );
-		$meta .= '<span><br />';
+		$meta .= '</span><br />';
 	}
 	if ( ! empty( $options['stock'] ) ) {
 		if ( get_post_meta( $post->ID, 'book_in_stock', true ) ) {
