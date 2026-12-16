@@ -135,7 +135,7 @@ function filter_book_review_single( $content ) {
 	if ( $options['awards'] && has_term( '','awards' ) ) {
 		$awards = '<div class="awards post-data alignleft">';
 		if ( get_post_meta( $post->ID, 'award_image', true ) ) {
-			$awards .= '<img src="' . get_post_meta( $post->ID, 'award_image', true ) . '" alt="' . wp_strip_all_tags( get_the_title() ) . '" class="aligncenter" /><br />';
+			$awards .= '<img src="' . esc_url( get_post_meta( $post->ID, 'award_image', true ) ) . '" alt="' . esc_attr( wp_strip_all_tags( get_the_title() ) ) . '" class="aligncenter" /><br />';
 		}
 		$awards .= '<ul>';
 		$awards .= get_awards( '<li>','</li>' );

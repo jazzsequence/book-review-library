@@ -5,7 +5,7 @@ Tags: book, book review, library, librarian, reading level, custom post type
 Requires at least: 4.0
 Tested up to: 7.1
 Requires PHP: 7.0
-Stable tag: 1.4.25
+Stable tag: 1.4.26
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -153,6 +153,11 @@ Workaround: If you must have books sorted by author *last name*, you can add the
 7. Book Reviews admin page
 
 == Changelog ==
+
+= 1.4.26 =
+* Security: the award image field is now saved and displayed as a URL (`esc_url_raw()` on save, `esc_url()` on output), so it can no longer carry extra HTML attributes. The ISBN and in-stock fields are sanitized for what they are, and the ISBN field and award image alt text are escaped on output.
+* Security: the Librarian and Book Reviewer roles no longer get `unfiltered_html` or `unfiltered_upload`, and Librarians no longer get `manage_options`. Existing sites are updated automatically after the plugin updates. Librarians can still save the Book Review Library options through the `manage_book_review_options` capability.
+* Thanks to Kaito Takemura (toritake000) for reporting these issues.
 
 = 1.4.25 =
 * Hardened the ISBN search filter: the query now uses `$wpdb->prepare()` with `$wpdb->esc_like()` instead of deprecated escaping.

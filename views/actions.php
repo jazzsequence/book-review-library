@@ -82,3 +82,9 @@
 
 		// remove the settings menu for librarians
 		add_action ( 'admin_menu', array( $this, 'remove_menu_for_librarians' ) );
+
+		// let manage_book_review_options save the plugin settings without manage_options
+		add_filter( 'option_page_capability_book_reviews_settings', array( $this, 'settings_capability' ) );
+
+		// run upgrade routines after a plugin update
+		add_action( 'init', array( $this, 'maybe_upgrade' ) );
