@@ -18,6 +18,15 @@
 class Book_Reviews {
 
 	/**
+	 * Plugin version, used for upgrade routines.
+	 *
+	 * @since 1.4.26
+	 *
+	 * @var string
+	 */
+	const VERSION = '1.4.26';
+
+	/**
 	 * Plugin version, used for cache-busting of style and script file references.
 	 *
 	 * @since   1.0.0
@@ -111,9 +120,6 @@ class Book_Reviews {
 			'edit_published_posts' => true,
 			'publish_posts' => true,
 			'upload_files' => true,
-			'unfiltered_html' => true,
-			'unfiltered_upload' => true,
-			'manage_options' => true, // temporary fix for permissions to save book review options
 			'manage_book_review_options' => true,
 			// Book Review-speicifc caps
 			'publish_book-reviews' => true,
@@ -135,8 +141,6 @@ class Book_Reviews {
 			'edit_published_posts' => true,
 			'publish_posts' => true,
 			'upload_files' => true,
-			'unfiltered_html' => true,
-			'unfiltered_upload' => true,
 			// Book Review-specific caps
 			'publish_book-reviews' => true,
 			'edit_book-reviews' => true,
@@ -185,6 +189,70 @@ class Book_Reviews {
 			$role->add_cap( 'manage_book_review_options' );
 		}
 
+		// add_role() does nothing if the role already exists, so strip the
+		// capabilities that older versions granted.
+		self::harden_roles();
+		update_option( 'book_reviews_version', self::VERSION );
+	}
+
+	/**
+	 * Removes capabilities that older versions of the plugin gave to its
+	 * custom roles.
+	 *
+	 * Versions up to 1.4.25 gave the Librarian and Book Reviewer roles
+	 * unfiltered_html and unfiltered_upload, and gave Librarians
+	 * manage_options so they could save the plugin settings. Roles are stored
+	 * in the database, so changing the add_role() definitions alone does not
+	 * fix existing sites.
+	 *
+	 * @since 1.4.26
+	 */
+	public static function harden_roles() {
+		foreach ( array( 'librarian', 'book-reviewer' ) as $role_name ) {
+			$role = get_role( $role_name );
+			if ( ! $role ) {
+				continue;
+			}
+			$role->remove_cap( 'unfiltered_html' );
+			$role->remove_cap( 'unfiltered_upload' );
+		}
+
+		$librarian = get_role( 'librarian' );
+		if ( $librarian ) {
+			$librarian->remove_cap( 'manage_options' );
+		}
+	}
+
+	/**
+	 * Runs upgrade routines when the stored plugin version is older than the
+	 * code. Plugin updates don't fire the activation hook, so this runs on init.
+	 *
+	 * @since 1.4.26
+	 */
+	public function maybe_upgrade() {
+		$installed = get_option( 'book_reviews_version', '0' );
+
+		if ( version_compare( $installed, self::VERSION, '>=' ) ) {
+			return;
+		}
+
+		if ( version_compare( $installed, '1.4.26', '<' ) ) {
+			self::harden_roles();
+		}
+
+		update_option( 'book_reviews_version', self::VERSION );
+	}
+
+	/**
+	 * Lets users with manage_book_review_options save the plugin settings
+	 * through options.php, which requires manage_options by default.
+	 *
+	 * @since 1.4.26
+	 *
+	 * @return string
+	 */
+	public function settings_capability() {
+		return 'manage_book_review_options';
 	}
 
 	/**
@@ -963,7 +1031,7 @@ class Book_Reviews {
 
 		echo '<div class="isbn-meta">';
 		echo '<label for="isbn"><strong>' . __( 'ISBN:', 'book-review-library' ) . '</strong></label><br />';
-		echo '<input class="widefat" id="isbn" name="isbn" value="' . wp_strip_all_tags( get_post_meta( $post->ID, 'isbn', true ), true ) . '" type="text" />';
+		echo '<input class="widefat" id="isbn" name="isbn" value="' . esc_attr( get_post_meta( $post->ID, 'isbn', true ) ) . '" type="text" />';
 		echo '</div>';
 
 		if ( isset( $options['stock'] ) && ($options['stock'] == true) ) {
@@ -980,7 +1048,7 @@ class Book_Reviews {
 		if ( isset( $options['awards'] ) && ($options['awards'] == true) ) {
 			echo '<div class="award-image-upload">';
 			echo '<label for-"award-image-upload"><strong>' . __( 'Upload Award Image', 'book-review-library' ) . '</strong></label><br />';
-			echo '<input style="width: 55%;" id="award_image" class="award_image" name="award_image" value="' . get_post_meta( $post->ID, 'award_image', true ) . '" type="text" /> <input id="upload_file_image_button" type="button" class="upload_button button button-primary" value="Upload Image" />';
+			echo '<input style="width: 55%;" id="award_image" class="award_image" name="award_image" value="' . esc_url( get_post_meta( $post->ID, 'award_image', true ) ) . '" type="text" /> <input id="upload_file_image_button" type="button" class="upload_button button button-primary" value="Upload Image" />';
 			echo '</div>';
 		}
 	}
@@ -1348,15 +1416,25 @@ class Book_Reviews {
 		}
 
 		/* ready our data for storage */
-		$meta_keys = array( 'award_image' => 'text', 'book_in_stock' => 'text', 'isbn' => 'text' );
+		$meta_keys = array( 'award_image' => 'url', 'book_in_stock' => 'int', 'isbn' => 'text' );
 
 		/* Add values of $mydata as custom fields */
 		foreach ( $meta_keys as $meta_key => $type ) {
 			if ( $post->post_type == 'revision' ) {
 				return; }
 			if ( isset( $_POST[ $meta_key ] ) ) {
-				if ( $type == 'text' ) {
-					$value = wp_kses_post( $_POST[ $meta_key ] );
+				$raw = wp_unslash( $_POST[ $meta_key ] );
+
+				switch ( $type ) {
+					case 'url':
+						$value = esc_url_raw( $raw );
+						break;
+					case 'int':
+						$value = absint( $raw );
+						break;
+					default:
+						$value = sanitize_text_field( $raw );
+						break;
 				}
 
 				update_post_meta( $post->ID, $meta_key, $value );
