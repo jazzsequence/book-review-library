@@ -1364,7 +1364,8 @@ class Book_Reviews {
 	}
 
 	/**
-	 * Lets the front-end search also match a post's ISBN and the names of its terms.
+	 * Lets the main front-end search also match a post's ISBN and the names of its
+	 * terms in the plugin's public taxonomies.
 	 *
 	 * Hooked to posts_search, so it only changes the search clause of a query that
 	 * has a search term. The extra matches go inside that clause, alongside core's
@@ -1378,7 +1379,7 @@ class Book_Reviews {
 	 * @return string
 	 */
 	public function search_by_isbn( $search, $query = null ) {
-		if ( is_admin() || empty( $search ) || ! ( $query instanceof WP_Query ) || ! $query->is_search() ) {
+		if ( is_admin() || empty( $search ) || ! ( $query instanceof WP_Query ) || ! $query->is_main_query() || ! $query->is_search() ) {
 			return $search;
 		}
 
@@ -1404,13 +1405,26 @@ class Book_Reviews {
 			$like
 		);
 
-		// Posts with a term (genre, book author, series and so on) whose name matches.
-		$terms = $wpdb->prepare(
-			"{$wpdb->posts}.ID IN (SELECT {$wpdb->term_relationships}.object_id FROM {$wpdb->term_relationships} INNER JOIN {$wpdb->term_taxonomy} ON {$wpdb->term_taxonomy}.term_taxonomy_id = {$wpdb->term_relationships}.term_taxonomy_id INNER JOIN {$wpdb->terms} ON {$wpdb->terms}.term_id = {$wpdb->term_taxonomy}.term_id WHERE {$wpdb->terms}.name LIKE %s)",
-			$like
-		);
+		$extra = $isbn;
 
-		$extra = "({$isbn} OR {$terms})";
+		// Posts with a term from one of the plugin's public taxonomies (genre, book
+		// author, series and so on) whose name matches.
+		$taxonomies = array();
+		foreach ( get_object_taxonomies( 'book-review', 'objects' ) as $taxonomy ) {
+			if ( ! empty( $taxonomy->public ) ) {
+				$taxonomies[] = $taxonomy->name;
+			}
+		}
+		if ( ! empty( $taxonomies ) ) {
+			$placeholders = implode( ', ', array_fill( 0, count( $taxonomies ), '%s' ) );
+			$terms        = $wpdb->prepare(
+				"{$wpdb->posts}.ID IN (SELECT {$wpdb->term_relationships}.object_id FROM {$wpdb->term_relationships} INNER JOIN {$wpdb->term_taxonomy} ON {$wpdb->term_taxonomy}.term_taxonomy_id = {$wpdb->term_relationships}.term_taxonomy_id INNER JOIN {$wpdb->terms} ON {$wpdb->terms}.term_id = {$wpdb->term_taxonomy}.term_id WHERE {$wpdb->term_taxonomy}.taxonomy IN ({$placeholders}) AND {$wpdb->terms}.name LIKE %s)",
+				array_merge( $taxonomies, array( $like ) )
+			);
+			$extra .= " OR {$terms}";
+		}
+
+		$extra = "({$extra})";
 
 		// Core hides password-protected posts from logged-out searches; do the same here.
 		if ( ! is_user_logged_in() ) {

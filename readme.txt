@@ -155,7 +155,7 @@ Workaround: If you must have books sorted by author *last name*, you can add the
 == Changelog ==
 
 = 1.4.27 =
-* The ISBN and term-name search now uses the `posts_search` filter and adds its matches inside WordPress's search clause instead of appending them to the query. Term names are also matched through the term taxonomy table correctly.
+* The ISBN and term-name search now uses the `posts_search` filter and adds its matches inside WordPress's search clause instead of appending them to the query. It now runs on the main front-end search only, matches term names from the plugin's own public taxonomies, and joins them through the term taxonomy table correctly.
 
 = 1.4.26 =
 * Fixed the book details (genre, author, reading level, stock) showing up as plain text inside the excerpt on archive pages such as genre listings, when a review has no manual excerpt. Also closed an unclosed `<span>` after the reading level.
