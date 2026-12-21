@@ -6,7 +6,7 @@ Tags: book, book review, library, librarian, reading level, custom post type
 Requires at least: 4.0  
 Tested up to: 7.1  
 Requires PHP: 7.0  
-Stable tag: 1.4.26  
+Stable tag: 1.4.27  
 License: GPLv3  
 License URI: http://www.gnu.org/licenses/gpl-3.0.html  
 
@@ -164,6 +164,9 @@ Reason: This is because each author is entered into the database as a "term", si
 Workaround: If you must have books sorted by author *last name*, you can add the authors last name first, e.g. "Williams Brad".
 
 ## Changelog
+
+### 1.4.27
+* The ISBN and term-name search now uses the `posts_search` filter and adds its matches inside WordPress's search clause instead of appending them to the query. Term names are also matched through the term taxonomy table correctly.
 
 ### 1.4.26
 * Fixed the book details (genre, author, reading level, stock) showing up as plain text inside the excerpt on archive pages such as genre listings, when a review has no manual excerpt. Also closed an unclosed `<span>` after the reading level.
