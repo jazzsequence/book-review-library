@@ -24,7 +24,7 @@ class Book_Reviews {
 	 *
 	 * @var string
 	 */
-	const VERSION = '1.4.26';
+	const VERSION = '1.4.27';
 
 	/**
 	 * Plugin version, used for cache-busting of style and script file references.
@@ -1364,36 +1364,76 @@ class Book_Reviews {
 	}
 
 	/**
-	 * Adds a filter on the search to allow searching by ISBN
+	 * Lets the main front-end search also match a post's ISBN and the names of its
+	 * terms in the plugin's public taxonomies.
+	 *
+	 * Hooked to posts_search, so it only changes the search clause of a query that
+	 * has a search term. The extra matches go inside that clause, alongside core's
+	 * title and content matches.
 	 *
 	 * @since 1.4
-	 * @link http://wordpress.org/support/topic/include-custom-field-values-in-search?replies=16#post-1932930
-	 * @link http://www.devblog.fr/en/2013/09/05/modifying-wordpress-search-query-to-include-taxonomy-and-meta/
+	 * @since 1.4.27 Moved from posts_where to posts_search.
+	 *
+	 * @param string   $search The search clause WordPress built.
+	 * @param WP_Query $query  The query being run.
+	 * @return string
 	 */
-	public function search_by_isbn( $where ) {
-		// load the meta keys into an array
-		$keys = array( 'isbn' ); // currently we're just using one, but we can expand this later
-		if ( is_search() && ! is_admin() ) {
-			global $wpdb;
-
-			// Use the raw term; prepare() below handles escaping.
-			$like = '%' . $wpdb->esc_like( get_search_query( false ) ) . '%';
-
-			// include postmeta in search
-			foreach ( $keys as $key ) {
-				$where .= $wpdb->prepare(
-					" OR {$wpdb->posts}.ID IN (SELECT {$wpdb->postmeta}.post_id FROM {$wpdb->posts}, {$wpdb->postmeta} WHERE {$wpdb->postmeta}.meta_key = %s AND {$wpdb->postmeta}.meta_value LIKE %s AND {$wpdb->posts}.ID = {$wpdb->postmeta}.post_id)",
-					$key,
-					$like
-				);
-			}
-			// include taxonomy in search
-			$where .= $wpdb->prepare(
-				" OR {$wpdb->posts}.ID IN (SELECT {$wpdb->posts}.ID FROM {$wpdb->posts},{$wpdb->term_relationships},{$wpdb->terms} WHERE {$wpdb->posts}.ID = {$wpdb->term_relationships}.object_id AND {$wpdb->term_relationships}.term_taxonomy_id = {$wpdb->terms}.term_id AND {$wpdb->terms}.name LIKE %s)",
-				$like
-			);
+	public function search_by_isbn( $search, $query = null ) {
+		if ( is_admin() || empty( $search ) || ! ( $query instanceof WP_Query ) || ! $query->is_main_query() || ! $query->is_search() ) {
+			return $search;
 		}
-		return $where;
+
+		// Core's clause starts with " AND (...)". If another filter changed that, leave it alone.
+		if ( ! preg_match( '/^\s*AND\s/i', $search ) ) {
+			return $search;
+		}
+
+		$term = (string) $query->get( 's' );
+		if ( '' === trim( $term ) ) {
+			return $search;
+		}
+
+		global $wpdb;
+
+		// Use the raw term; prepare() below handles escaping.
+		$like = '%' . $wpdb->esc_like( $term ) . '%';
+
+		// Posts whose ISBN matches.
+		$isbn = $wpdb->prepare(
+			"{$wpdb->posts}.ID IN (SELECT {$wpdb->postmeta}.post_id FROM {$wpdb->postmeta} WHERE {$wpdb->postmeta}.meta_key = %s AND {$wpdb->postmeta}.meta_value LIKE %s)",
+			'isbn',
+			$like
+		);
+
+		$extra = $isbn;
+
+		// Posts with a term from one of the plugin's public taxonomies (genre, book
+		// author, series and so on) whose name matches.
+		$taxonomies = array();
+		foreach ( get_object_taxonomies( 'book-review', 'objects' ) as $taxonomy ) {
+			if ( ! empty( $taxonomy->public ) ) {
+				$taxonomies[] = $taxonomy->name;
+			}
+		}
+		if ( ! empty( $taxonomies ) ) {
+			$placeholders = implode( ', ', array_fill( 0, count( $taxonomies ), '%s' ) );
+			$terms        = $wpdb->prepare(
+				"{$wpdb->posts}.ID IN (SELECT {$wpdb->term_relationships}.object_id FROM {$wpdb->term_relationships} INNER JOIN {$wpdb->term_taxonomy} ON {$wpdb->term_taxonomy}.term_taxonomy_id = {$wpdb->term_relationships}.term_taxonomy_id INNER JOIN {$wpdb->terms} ON {$wpdb->terms}.term_id = {$wpdb->term_taxonomy}.term_id WHERE {$wpdb->term_taxonomy}.taxonomy IN ({$placeholders}) AND {$wpdb->terms}.name LIKE %s)",
+				array_merge( $taxonomies, array( $like ) )
+			);
+			$extra .= " OR {$terms}";
+		}
+
+		$extra = "({$extra})";
+
+		// Core hides password-protected posts from logged-out searches; do the same here.
+		if ( ! is_user_logged_in() ) {
+			$extra .= " AND ({$wpdb->posts}.post_password = '')";
+		}
+
+		// One AND group: core's own search clause, or our matches. The post type and
+		// status conditions that WordPress adds elsewhere in WHERE still apply to both.
+		return " AND ( ( 1=1 {$search} ) OR ( {$extra} ) ) ";
 	}
 
 	/**
